@@ -10,7 +10,7 @@ namespace KeruyPHP\KeruyHtml;
  *
  * # Metadata
  * @method static \KeruyPHP\KeruyHtml\Tags\TagBase base(array $attrs = [])
- * @method static \KeruyPHP\KeruyHtml\Tags\TagHtml head(array $attrs = [], mixed ...$children)
+ * @method static HtmlElement head(array $attrs = [], mixed ...$children)
  * @method static \KeruyPHP\KeruyHtml\Tags\TagLink link(array $attrs = [])
  * @method static \KeruyPHP\KeruyHtml\Tags\TagMeta meta(array $attrs = [])
  * @method static \KeruyPHP\KeruyHtml\Tags\TagStyle style(array $attrs = [], mixed ...$children)
