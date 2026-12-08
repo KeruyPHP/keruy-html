@@ -77,11 +77,11 @@ class HtmlElement implements HtmlNode
 
     public function append(mixed ...$children): static
     {
-        if ($this->void) {
-            return $this;
-        }
-
         foreach ($children as $child) {
+            if ($this->void && !($child instanceof Closure || (is_array($child) && is_callable($child)))) {
+                continue;
+            }
+
             $this->appendOne($child);
         }
 
