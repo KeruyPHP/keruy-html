@@ -191,10 +191,15 @@ class HtmlElement implements HtmlNode
         if ($value instanceof Closure) {
             HtmlContext::push($this);
             try {
-                $this->appendOne($value($this));
+                $value($this);
             } finally {
                 HtmlContext::pop();
             }
+            return;
+        }
+
+        if (is_array($value) && is_callable($value)) {
+            $value($this);
             return;
         }
 
