@@ -15,9 +15,11 @@ use KeruyPHP\KeruyHtml\Tags\TagData;
 use KeruyPHP\KeruyHtml\Tags\TagDel;
 use KeruyPHP\KeruyHtml\Tags\TagDetails;
 use KeruyPHP\KeruyHtml\Tags\TagDialog;
+use KeruyPHP\KeruyHtml\Tags\TagDiv;
 use KeruyPHP\KeruyHtml\Tags\TagEmbed;
 use KeruyPHP\KeruyHtml\Tags\TagFieldset;
 use KeruyPHP\KeruyHtml\Tags\TagForm;
+use KeruyPHP\KeruyHtml\Tags\TagFooter;
 use KeruyPHP\KeruyHtml\Tags\TagHtml;
 use KeruyPHP\KeruyHtml\Tags\TagImg;
 use KeruyPHP\KeruyHtml\Tags\TagInput;
@@ -26,6 +28,7 @@ use KeruyPHP\KeruyHtml\Tags\TagLabel;
 use KeruyPHP\KeruyHtml\Tags\TagLi;
 use KeruyPHP\KeruyHtml\Tags\TagLink;
 use KeruyPHP\KeruyHtml\Tags\TagMap;
+use KeruyPHP\KeruyHtml\Tags\TagMain;
 use KeruyPHP\KeruyHtml\Tags\TagMenu;
 use KeruyPHP\KeruyHtml\Tags\TagMeta;
 use KeruyPHP\KeruyHtml\Tags\TagMeter;
@@ -116,8 +119,8 @@ use KeruyPHP\KeruyHtml\Tags\TagVideo;
  */
 
 /**
- * @param callable(Tag):void $children
- * @method static Tag footer(mixed ...$children)
+ * @param callable(TagFooter):void $children
+ * @method static TagFooter footer(mixed ...$children)
  */
 
 /**
@@ -180,8 +183,8 @@ use KeruyPHP\KeruyHtml\Tags\TagVideo;
  */
 
 /**
- * @param callable(Tag):void $children
- * @method static Tag div(mixed ...$children)
+ * @param callable(TagDiv):void $children
+ * @method static TagDiv div(mixed ...$children)
  */
 
 /**
@@ -215,8 +218,8 @@ use KeruyPHP\KeruyHtml\Tags\TagVideo;
  */
 
 /**
- * @param callable(Tag):void $children
- * @method static Tag main(mixed ...$children)
+ * @param callable(TagMain):void $children
+ * @method static TagMain main(mixed ...$children)
  */
 
 /**
