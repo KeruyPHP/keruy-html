@@ -35,6 +35,8 @@ class HtmlElement implements HtmlNode
     private static array $extensions = [];
     /** @var list<HtmlNode> */
     protected array $children = [];
+    /** @var array<int, true> */
+    private array $appendedNodeIds = [];
     private array $attrs = [];
     private bool $pretty = false;
     private string $prettyIndent = '  ';
@@ -78,7 +80,7 @@ class HtmlElement implements HtmlNode
     public function append(mixed ...$children): static
     {
         foreach ($children as $child) {
-            if ($this->void && !($child instanceof Closure || (is_array($child) && is_callable($child)))) {
+            if ($this->void && !self::isChildCallback($child)) {
                 continue;
             }
 
@@ -131,10 +133,24 @@ class HtmlElement implements HtmlNode
         HtmlContext::push($this);
 
         try {
-            return Html::tag($tag, [$attributes, ...$children]);
+            $child = Html::tag($tag, []);
         } finally {
             HtmlContext::pop();
         }
+
+        $child->attrs($attributes);
+
+        if ($children !== []) {
+            HtmlContext::push($child);
+
+            try {
+                $child->append(...$children);
+            } finally {
+                HtmlContext::pop();
+            }
+        }
+
+        return $child;
     }
 
     public function pretty(string $indent = '  '): static
@@ -208,30 +224,28 @@ class HtmlElement implements HtmlNode
             return;
         }
 
-        if ($value instanceof Closure) {
+        if (self::isChildCallback($value)) {
             HtmlContext::push($this);
             try {
-                $value($this);
+                $result = $value($this);
+                if (!$this->void) {
+                    $this->appendOne($result);
+                }
             } finally {
                 HtmlContext::pop();
             }
             return;
         }
 
-        if (is_array($value) && is_callable($value)) {
-            $value($this);
-            return;
-        }
-
         if ($value instanceof Generator) {
-            foreach ($value as $chunk) {
-                $this->appendOne($chunk);
+            HtmlContext::push($this);
+            try {
+                foreach ($value as $chunk) {
+                    $this->appendOne($chunk);
+                }
+            } finally {
+                HtmlContext::pop();
             }
-            return;
-        }
-
-        if (is_array($value) && is_callable($value)) {
-            $this->appendOne($value($this));
             return;
         }
 
@@ -243,7 +257,18 @@ class HtmlElement implements HtmlNode
         }
 
         if ($value instanceof HtmlNode) {
+            // Elements created in this context can already be attached by their constructor.
+            $id = spl_object_id($value);
+            if ($value === $this || isset($this->appendedNodeIds[$id])) {
+                return;
+            }
+
+            if ($value instanceof self && $value->containsElement($this)) {
+                throw new \LogicException('Adding this element would create a cycle.');
+            }
+
             $this->children[] = $value;
+            $this->appendedNodeIds[$id] = true;
             return;
         }
 
@@ -254,6 +279,23 @@ class HtmlElement implements HtmlNode
 
         $str = (string)$value;
         $this->children[] = $this->rawText ? HtmlUtil::raw($str) : HtmlUtil::text($str);
+    }
+
+    private function containsElement(self $element): bool
+    {
+        foreach ($this->children as $child) {
+            if ($child instanceof self && ($child === $element || $child->containsElement($element))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function isChildCallback(mixed $value): bool
+    {
+        return $value instanceof Closure
+            || (is_array($value) && !(($value[0] ?? null) instanceof HtmlNode) && is_callable($value));
     }
 
     /**

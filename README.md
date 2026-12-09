@@ -88,11 +88,13 @@ echo Html::div(function () {
 
 String values are treated as text and escaped automatically.
 
+> In an active HTML context, `Html::strong('world')` attaches to the current element as soon as PHP evaluates the argument. Passing the same node to `append()` leaves it in its existing position. Wrap the factory call in a closure to create the node at the desired position among the other arguments.
+
 ```php
 echo Html::div(function (\KeruyPHP\KeruyHtml\Tags\Tag $div) {
 	$div->append(
 		'Hello ',
-		Html::strong('world'),
+		static fn() => Html::strong('world'),
 		'!',
 	);
 });
