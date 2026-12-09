@@ -117,6 +117,26 @@ class HtmlElement implements HtmlNode
         return $this->prop("data-{$key}", $value);
     }
 
+    final public function element(
+        string $tag,
+        array $attributes = [],
+        mixed ...$children,
+    ): HtmlElement {
+        if ($this->void) {
+            throw new \LogicException(
+                'Void elements cannot have children.'
+            );
+        }
+
+        HtmlContext::push($this);
+
+        try {
+            return Html::tag($tag, [$attributes, ...$children]);
+        } finally {
+            HtmlContext::pop();
+        }
+    }
+
     public function pretty(string $indent = '  '): static
     {
         $this->pretty = true;
