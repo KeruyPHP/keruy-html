@@ -100,6 +100,20 @@ echo Html::div(function (\KeruyPHP\KeruyHtml\Tags\Tag $div) {
 });
 ```
 
+### `element()`
+
+`element($tag, $attributes = [], ...$children)` creates and attaches a child tag. It returns the new element so you can add attributes or nest more tags. Pass `[]` as the second argument when you have children but no attributes.
+
+```php
+$nav = Html::div(['class' => 'nav']);
+$link = $nav->element('a', ['href' => '/profile'], 'Profile ');
+$link->element('strong', [], 'New');
+
+echo $nav;
+```
+
+Calling `element()` on a void element such as `img` throws `LogicException`.
+
 ### `text()`
 
 `text()` is the explicit text helper. It is a semantic alias for appending escaped string content.
