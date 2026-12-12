@@ -9,7 +9,24 @@ final class HtmlContext
 
     public static function current(): ?HtmlElement
     {
-        return end(self::$stack) ?: null;
+        return self::$stack[count(self::$stack) - 1] ?? null;
+    }
+
+    /**
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    public static function isolated(callable $callback): mixed
+    {
+        $previousStack = self::$stack;
+        self::$stack = [];
+
+        try {
+            return $callback();
+        } finally {
+            self::$stack = $previousStack;
+        }
     }
 
     public static function pop(): void
@@ -20,5 +37,22 @@ final class HtmlContext
     public static function push(HtmlElement $node): void
     {
         self::$stack[] = $node;
+    }
+
+    /**
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    public static function scope(HtmlElement $parent, callable $callback): mixed
+    {
+        $previousStack = self::$stack;
+        self::push($parent);
+
+        try {
+            return $callback();
+        } finally {
+            self::$stack = $previousStack;
+        }
     }
 }

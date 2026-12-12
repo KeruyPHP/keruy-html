@@ -6,8 +6,10 @@ namespace KeruyPHP\KeruyHtml;
 
 use Closure;
 use Generator;
+use InvalidArgumentException;
 use JsonException;
-use Stringable;
+use KeruyPHP\KeruyBulma\Bulma;
+use LogicException;
 
 /**
  * @method HtmlElement class(string $string)
@@ -46,9 +48,6 @@ class HtmlElement implements HtmlNode
 
     public function __construct(string $tag)
     {
-        if ($parent = HtmlContext::current()) {
-            $parent->append($this);
-        }
         $tag = trim($tag);
         $this->tag = $tag;
         $low = strtolower($tag);
@@ -59,6 +58,31 @@ class HtmlElement implements HtmlNode
     public static function extend(string $name, callable $factory): void
     {
         self::$extensions[$name] = $factory;
+    }
+
+    private static function hasStringBooleanValue(string $name): bool
+    {
+        return match ($name[0] ?? '') {
+            'd', 'D' => self::isDataAttribute($name),
+            'a', 'A' => self::isAriaAttribute($name),
+            default => false,
+        };
+    }
+
+    private static function isAriaAttribute(string $name): bool
+    {
+        return strncasecmp($name, 'aria-', 5) === 0;
+    }
+
+    private static function isChildCallback(mixed $value): bool
+    {
+        return $value instanceof Closure
+            || (is_array($value) && !(($value[0] ?? null) instanceof HtmlNode) && is_callable($value));
+    }
+
+    private static function isDataAttribute(string $name): bool
+    {
+        return strncasecmp($name, 'data-', 5) === 0;
     }
 
     public function __call(string $name, array $args): static
@@ -73,8 +97,8 @@ class HtmlElement implements HtmlNode
     public function __toString(): string
     {
         return $this->pretty
-            ? $this->renderPretty(0)
-            : $this->renderMinified();
+            ? $this->renderPretty(0, $this->prettyIndent)
+            : $this->renderMinified($this->buildAttrs());
     }
 
     public function append(mixed ...$children): static
@@ -100,7 +124,8 @@ class HtmlElement implements HtmlNode
     {
         foreach ($attrs as $name => $value) {
             if (is_int($name)) {
-                $this->attrs[(string)$value] = true;
+                $name = (string)$value;
+                $this->attrs[$name] = self::hasStringBooleanValue($name) ? '' : true;
             } else {
                 $this->setAttr($name, $value);
             }
@@ -108,7 +133,7 @@ class HtmlElement implements HtmlNode
         return $this;
     }
 
-    public function bulma(): \KeruyPHP\KeruyBulma\Bulma
+    public function bulma(): Bulma
     {
         return (self::$extensions['bulma'])($this);
     }
@@ -125,30 +150,21 @@ class HtmlElement implements HtmlNode
         mixed ...$children,
     ): HtmlElement {
         if ($this->void) {
-            throw new \LogicException(
+            throw new LogicException(
                 'Void elements cannot have children.'
             );
         }
 
-        HtmlContext::push($this);
-
-        try {
+        $child = HtmlContext::isolated(static function () use ($tag, $attributes, $children): HtmlElement {
             $child = Html::tag($tag, []);
-        } finally {
-            HtmlContext::pop();
-        }
-
-        $child->attrs($attributes);
-
-        if ($children !== []) {
-            HtmlContext::push($child);
-
-            try {
-                $child->append(...$children);
-            } finally {
-                HtmlContext::pop();
+            $child->attrs($attributes);
+            if ($children !== []) {
+                HtmlContext::scope($child, static fn() => $child->append(...$children));
             }
-        }
+
+            return $child;
+        });
+        $this->append($child);
 
         return $child;
     }
@@ -184,8 +200,21 @@ class HtmlElement implements HtmlNode
         $parts = [];
 
         foreach ($this->attrs as $name => $value) {
-            if (!is_string($value) && is_callable($value)) {
+            $name = (string)$name;
+            $encodedName = $name;
+            if (preg_match('~\A[A-Za-z0-9_:-]+\z~', $name) !== 1) {
+                if (preg_match('~\A[^\x00-\x20\x7F-\x9F"\'<>/=]+\z~u', $name) !== 1) {
+                    throw new InvalidArgumentException('Invalid HTML attribute name.');
+                }
+                $encodedName = HtmlUtil::escape($name, ENT_QUOTES);
+            }
+
+            if (!is_scalar($value) && is_callable($value)) {
                 $value = $value($name, $this);
+            }
+
+            if (is_bool($value) && self::hasStringBooleanValue($name)) {
+                $value = $value ? 'true' : 'false';
             }
 
             if ($value === false || $value === null) {
@@ -193,7 +222,7 @@ class HtmlElement implements HtmlNode
             }
 
             if ($value === true) {
-                $parts[] = HtmlUtil::escape($name, ENT_QUOTES);
+                $parts[] = $encodedName;
                 continue;
             }
 
@@ -204,15 +233,11 @@ class HtmlElement implements HtmlNode
                 }
             }
 
-            if (str_starts_with($name, 'data-') && !is_scalar($value)) {
+            if (!is_scalar($value) && self::isDataAttribute($name)) {
                 $value = json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
             }
 
-            $parts[] = sprintf(
-                '%s="%s"',
-                HtmlUtil::escape($name, ENT_QUOTES),
-                HtmlUtil::escape((string)$value),
-            );
+            $parts[] = $encodedName . '="' . HtmlUtil::escape((string)$value) . '"';
         }
 
         return $parts === [] ? '' : ' ' . implode(' ', $parts);
@@ -224,28 +249,28 @@ class HtmlElement implements HtmlNode
             return;
         }
 
+        if (!is_array($value) && !is_object($value)) {
+            $text = (string)$value;
+            $this->children[] = $this->rawText ? HtmlUtil::raw($text) : HtmlUtil::text($text);
+            return;
+        }
+
         if (self::isChildCallback($value)) {
-            HtmlContext::push($this);
-            try {
+            HtmlContext::scope($this, function () use ($value): void {
                 $result = $value($this);
                 if (!$this->void) {
                     $this->appendOne($result);
                 }
-            } finally {
-                HtmlContext::pop();
-            }
+            });
             return;
         }
 
         if ($value instanceof Generator) {
-            HtmlContext::push($this);
-            try {
+            HtmlContext::scope($this, function () use ($value): void {
                 foreach ($value as $chunk) {
                     $this->appendOne($chunk);
                 }
-            } finally {
-                HtmlContext::pop();
-            }
+            });
             return;
         }
 
@@ -257,14 +282,14 @@ class HtmlElement implements HtmlNode
         }
 
         if ($value instanceof HtmlNode) {
-            // Elements created in this context can already be attached by their constructor.
+            // A callback can return or yield a node already attached by Html::tag().
             $id = spl_object_id($value);
             if ($value === $this || isset($this->appendedNodeIds[$id])) {
                 return;
             }
 
             if ($value instanceof self && $value->containsElement($this)) {
-                throw new \LogicException('Adding this element would create a cycle.');
+                throw new LogicException('Adding this element would create a cycle.');
             }
 
             $this->children[] = $value;
@@ -272,13 +297,7 @@ class HtmlElement implements HtmlNode
             return;
         }
 
-        if ($value instanceof Stringable || is_object($value)) {
-            $this->children[] = HtmlUtil::text((string)$value);
-            return;
-        }
-
-        $str = (string)$value;
-        $this->children[] = $this->rawText ? HtmlUtil::raw($str) : HtmlUtil::text($str);
+        $this->children[] = HtmlUtil::text((string)$value);
     }
 
     private function containsElement(self $element): bool
@@ -292,31 +311,22 @@ class HtmlElement implements HtmlNode
         return false;
     }
 
-    private static function isChildCallback(mixed $value): bool
-    {
-        return $value instanceof Closure
-            || (is_array($value) && !(($value[0] ?? null) instanceof HtmlNode) && is_callable($value));
-    }
-
     /**
      * @throws JsonException
      */
-    private function renderMinified(): string
+    private function renderMinified(string $attrStr, bool $compactChildren = false): string
     {
-        $attrStr = $this->buildAttrs();
-
         if ($this->void) {
             /** @noinspection PhpUnnecessaryCurlyVarSyntaxInspection */
             return "<{$this->tag}{$attrStr}>";
         }
 
-        $inner = implode(
-            '',
-            array_map(
-                static fn(HtmlNode $n): string => (string)$n,
-                $this->children,
-            )
-        );
+        $inner = '';
+        foreach ($this->children as $child) {
+            $inner .= $compactChildren && $child instanceof self
+                ? $child->renderMinified($child->buildAttrs(), true)
+                : (string)$child;
+        }
         /** @noinspection PhpUnnecessaryCurlyVarSyntaxInspection */
         return "<{$this->tag}{$attrStr}>{$inner}</{$this->tag}>";
     }
@@ -324,37 +334,27 @@ class HtmlElement implements HtmlNode
     /**
      * @throws JsonException
      */
-    private function renderPretty(int $depth): string
+    private function renderPretty(int $depth, string $indent): string
     {
-        $pad = str_repeat($this->prettyIndent, $depth);
+        $pad = str_repeat($indent, $depth);
         $attrStr = $this->buildAttrs();
-
-        if ($this->void) {
-            /** @noinspection PhpUnnecessaryCurlyVarSyntaxInspection */
-            return "{$pad}<{$this->tag}{$attrStr}>" . PHP_EOL;
+        if ($this->void || $this->children === []) {
+            return $pad . $this->renderMinified($attrStr, true) . PHP_EOL;
         }
 
-        if ($this->children === []) {
-            /** @noinspection PhpUnnecessaryCurlyVarSyntaxInspection */
-            return "{$pad}<{$this->tag}{$attrStr}></{$this->tag}>" . PHP_EOL;
+        foreach ($this->children as $child) {
+            if (!$child instanceof self) {
+                return $pad . $this->renderMinified($attrStr, true) . PHP_EOL;
+            }
         }
 
-        if (count($this->children) === 1 && $this->children[0] instanceof HtmlRaw) {
-            /** @noinspection PhpUnnecessaryCurlyVarSyntaxInspection */
-            return "{$pad}<{$this->tag}{$attrStr}>{$this->children[0]}</{$this->tag}>" . PHP_EOL;
+        if ($this->rawText || in_array(strtolower($this->tag), ['pre', 'textarea'], true)) {
+            return $pad . $this->renderMinified($attrStr, true) . PHP_EOL;
         }
 
-        $childIndent = $this->prettyIndent;
         $inner = '';
         foreach ($this->children as $child) {
-            if ($child instanceof self) {
-                $child->pretty = true;
-                $child->prettyIndent = $childIndent;
-                $inner .= $child->renderPretty($depth + 1);
-            } else {
-                /** @noinspection PhpUnnecessaryCurlyVarSyntaxInspection */
-                $inner .= "{$pad}{$childIndent}{$child}" . PHP_EOL;
-            }
+            $inner .= $child->renderPretty($depth + 1, $indent);
         }
         /** @noinspection PhpUnnecessaryCurlyVarSyntaxInspection */
         return "{$pad}<{$this->tag}{$attrStr}>\n{$inner}{$pad}</{$this->tag}>" . PHP_EOL;
@@ -362,8 +362,16 @@ class HtmlElement implements HtmlNode
 
     private function resolveArrayAttr(string $name, array $values): ?string
     {
-        if (str_starts_with($name, 'data-')) {
-            return json_encode($values, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        if (self::isDataAttribute($name)) {
+            try {
+                return json_encode($values, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            } catch (JsonException $e) {
+                throw new InvalidArgumentException(
+                    "Failed to encode data attribute '{$name}' as JSON: " . $e->getMessage(),
+                    0,
+                    $e
+                );
+            }
         }
 
         $result = [];
@@ -383,7 +391,7 @@ class HtmlElement implements HtmlNode
 
     private function setAttr(string $name, mixed $value): void
     {
-        if (str_starts_with($name, 'data-') || str_starts_with($name, 'aria-')) {
+        if (self::hasStringBooleanValue($name)) {
             $this->attrs[$name] = $value;
             return;
         }

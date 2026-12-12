@@ -10,7 +10,7 @@ final class HtmlUtil
     {
     }
 
-    public static function escape(string $value, int $flags = ENT_QUOTES | ENT_HTML5): string
+    public static function escape(string $value, int $flags = ENT_QUOTES | ENT_HTML5 | ENT_SUBSTITUTE): string
     {
         return htmlspecialchars($value, $flags, 'UTF-8');
     }

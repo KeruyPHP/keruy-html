@@ -213,17 +213,21 @@ class Html
 
     public static function tag(string $tag, array $args): HtmlElement
     {
-        $class = self::$tagClasses[strtolower($tag)] ?? Tags\Tag::class;
-        $el = new $class($tag);
+        $parent = HtmlContext::current();
+        $element = HtmlContext::isolated(static function () use ($tag, $args): HtmlElement {
+            $class = self::$tagClasses[strtolower($tag)] ?? Tags\Tag::class;
+            $element = new $class($tag);
+            if (isset($args[0]) && is_array($args[0]) && !is_callable($args[0])) {
+                $element->attrs(array_shift($args));
+            }
+            if ($args !== []) {
+                $element->append(...$args);
+            }
 
-        if (isset($args[0]) && is_array($args[0]) && !is_callable($args[0])) {
-            $el->attrs(array_shift($args));
-        }
+            return $element;
+        });
+        $parent?->append($element);
 
-        if ($args !== []) {
-            $el->append(...$args);
-        }
-
-        return $el;
+        return $element;
     }
 }

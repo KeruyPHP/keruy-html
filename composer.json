@@ -9,7 +9,7 @@
     "fluent-api",
     "flexible"
   ],
-  "license": "GPL-3.0",
+  "license": "MIT",
   "authors": [
     {
       "name": "KeruyPHP",

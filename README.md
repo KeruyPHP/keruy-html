@@ -114,6 +114,10 @@ echo $nav;
 
 Calling `element()` on a void element such as `img` throws `LogicException`.
 
+See [Migrating to 2.0.0](#migrating-to-200) for changes to direct construction inside content callbacks.
+
+PHP evaluates arguments before calling the outer factory. To build an argument-based subtree inside a content callback, build it under `HtmlContext::isolated()` and return or append the result.
+
 ### `text()`
 
 `text()` is the explicit text helper. It is a semantic alias for appending escaped string content.
@@ -207,8 +211,43 @@ echo Html::div(['class' => 'card'], function () {
 })->pretty();
 ```
 
+## Migrating to 2.0.0
+
+In 1.x, constructing an `HtmlElement` or a subclass with `new` inside a content callback automatically added it to the active parent. In 2.0, the constructor creates a detached node. A standalone `new Tag('span')` inside a callback now leaves that child out of the rendered HTML. `Html` factories continue to attach their results after successful construction.
+
+Return the node when it is the callback's only result.
+
+```php
+use KeruyPHP\KeruyHtml\Html;
+use KeruyPHP\KeruyHtml\Tags\Tag;
+
+echo Html::div(static fn () => (new Tag('span'))->text('Status'));
+```
+
+Use the corresponding `Html` factory for a standard tag. It attaches the tag in place and preserves the order of children.
+
+```php
+echo Html::div(static function (): void {
+    Html::span('Status');
+    Html::strong('Ready');
+});
+```
+
+If you need direct construction, call `append()` at the original construction site to preserve the same order. A node returned at the end of the callback is added after any children that the callback already attached.
+
+```php
+echo Html::div(static function (Tag $div): void {
+    $div->append((new Tag('span'))->text('Status'));
+    Html::strong('Ready');
+});
+```
+
 ## Notes
 
 - Strings are escaped automatically.
 - Use `HtmlElement::raw()` or `HtmlUtil::raw()` if you need raw HTML.
 - Use `HtmlElement::text()` or `HtmlUtil::text()` if you want explicit escaped text.
+
+## License
+
+KeruyHtml is licensed under the [MIT License](LICENSE).
