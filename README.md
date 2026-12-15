@@ -58,6 +58,22 @@ echo Html::ul(
 );
 ```
 
+### `HtmlFragment`
+
+`HtmlFragment` groups several children into a single `HtmlNode` and renders them without a wrapper tag. You can render it directly or append it to an element. A content callback builds the fragment in its own context.
+
+```php
+use KeruyPHP\KeruyHtml\Html;
+use KeruyPHP\KeruyHtml\HtmlFragment;
+
+$status = new HtmlFragment(static function (): void {
+    Html::strong('Status');
+    Html::span(' ready');
+});
+
+echo $status; // <strong>Status</strong><span> ready</span>
+```
+
 ## Output styles
 
 You can render the same structure using an array or a closure.
