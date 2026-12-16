@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use KeruyPHP\KeruyHtml\Html;
 use KeruyPHP\KeruyHtml\HtmlContext;
+use KeruyPHP\KeruyHtml\HtmlFragment;
 use KeruyPHP\KeruyHtml\HtmlUtil;
 use KeruyPHP\KeruyHtml\Tags\Tag;
 
@@ -146,5 +147,33 @@ expectException(InvalidArgumentException::class, static fn() => (string)Html::di
 expectSame('<div x-bind:class="x" @click="run"></div>',
     (string)Html::div(['x-bind:class' => 'x', '@click' => 'run']), 'Framework attribute names are accepted');
 expectSame("a\u{FFFD}b", HtmlUtil::escape("a\xFFb"), 'Invalid UTF-8 is replaced');
+
+$calls = 0;
+$group = static function () use (&$calls): void {
+    $calls++;
+    Html::span('A');
+    Html::fragment(static fn() => Html::strong('B'));
+};
+$tree = Html::div(static function (Tag $parent) use ($group, $fail): void {
+    Html::fragment($group);
+    expectException(DomainException::class, static fn() => Html::fragment(static function () use ($fail): void {
+        Html::span('discarded');
+        $fail();
+    }));
+    expectSame($parent, HtmlContext::current(), 'Failed fragment restores its parent');
+    new HtmlFragment('detached');
+    Html::em('C');
+});
+$markup = '<div><span>A</span><strong>B</strong><em>C</em></div>';
+expectSame($markup, (string)$tree, 'Nested groups mount in order without wrappers');
+expectSame($markup . PHP_EOL, (string)$tree->pretty(), 'Pretty keeps inline fragments compact');
+expectSame(1, $calls, 'Rendering does not rebuild fragments');
+expectSame('<div>A</div>', (string)Html::div(static fn() => Html::fragment('A')), 'Returned fragment mounts once');
+expectSame('<fragment>A</fragment>', (string)Html::tag('fragment', ['A']), 'Literal fragment tag');
+$leaf = Html::span();
+$fragment = Html::fragment(new HtmlFragment($leaf));
+expectSame(true, $fragment instanceof HtmlFragment, 'Standalone factory returns a fragment');
+expectException(LogicException::class, static fn() => $leaf->append($fragment));
+expectSame(null, HtmlContext::current(), 'Fragment leaves no active parent');
 
 echo 'Core regressions passed.', PHP_EOL;

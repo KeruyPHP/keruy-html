@@ -21,6 +21,12 @@ final readonly class HtmlFragment implements HtmlNode
         HtmlContext::isolated(fn() => $this->container->append(...$children));
     }
 
+    /** @internal */
+    public function containsElement(HtmlElement $element): bool
+    {
+        return $this->container === $element || $this->container->containsElement($element);
+    }
+
     public function __toString(): string
     {
         return HtmlContext::isolated(fn(): string => (string)$this->container);

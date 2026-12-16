@@ -13,6 +13,20 @@ final class HtmlContext
     }
 
     /**
+     * @template T of HtmlNode
+     * @param callable(): T $factory
+     * @return T
+     */
+    public static function mount(callable $factory): HtmlNode
+    {
+        $parent = self::current();
+        $node = self::isolated($factory);
+        $parent?->append($node);
+
+        return $node;
+    }
+
+    /**
      * @template T
      * @param callable(): T $callback
      * @return T

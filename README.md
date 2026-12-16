@@ -58,21 +58,49 @@ echo Html::ul(
 );
 ```
 
-### `HtmlFragment`
+## Nesting and fragments
 
-`HtmlFragment` groups several children into a single `HtmlNode` and renders them without a wrapper tag. You can render it directly or append it to an element. A content callback builds the fragment in its own context.
+Tag factories and `Html::fragment()` return a node. Inside a content callback they also attach it to the active parent after the build succeeds. If the callback throws, the unfinished node is discarded and the previous context is restored.
+
+A fragment groups children without adding a wrapper. Use it when several siblings belong together. For ordinary siblings you can call `Html::span()` and `Html::strong()` directly in the outer callback.
+
+```php
+use KeruyPHP\KeruyHtml\Html;
+
+echo Html::div(static function (): void {
+    Html::fragment(static function (): void {
+        Html::span('A');
+        Html::strong('B');
+    });
+    Html::em('C');
+});
+// <div><span>A</span><strong>B</strong><em>C</em></div>
+```
+
+- Inside an active callback, use another callback for nested content. PHP evaluates arguments first, so `Html::fragment(Html::span('A'))` can add the span twice. The same rule applies to nested tags.
+- Outside a callback, factory results are standalone. The array and trailing argument examples above work in this context.
+- Constructors such as `new Tag('span')` and `new HtmlFragment(...)` always create detached nodes. Return a detached node from a content callback or use `append()` to choose its parent explicitly.
+- Keruy UI follows the same rules for components and `Ui::fragment()`. Pass a closure directly to a modal body or tab panel to build content in that slot.
 
 ```php
 use KeruyPHP\KeruyHtml\Html;
 use KeruyPHP\KeruyHtml\HtmlFragment;
+use KeruyPHP\KeruyHtml\Tags\Tag;
 
 $status = new HtmlFragment(static function (): void {
     Html::strong('Status');
     Html::span(' ready');
 });
 
-echo $status; // <strong>Status</strong><span> ready</span>
+echo Html::div(static function (Tag $div) use ($status): void {
+    $div->append($status);
+});
+// <div><strong>Status</strong><span> ready</span></div>
 ```
+
+A fragment runs its callback once during construction. `pretty()` keeps a parent containing a fragment compact to preserve inline whitespace.
+
+**Upgrading to 2.2** — `Html::fragment()` now creates a wrapperless group. To render a literal `<fragment>` element, use `Html::tag('fragment', ['content'])`.
 
 ## Output styles
 

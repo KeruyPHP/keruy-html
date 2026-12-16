@@ -206,6 +206,11 @@ class Html
         return HtmlUtil::raw('<!DOCTYPE html>' . PHP_EOL);
     }
 
+    public static function fragment(mixed ...$children): HtmlFragment
+    {
+        return HtmlContext::mount(static fn(): HtmlFragment => new HtmlFragment(...$children));
+    }
+
     public static function registerTag(string $tag, string $class): void
     {
         self::$tagClasses[strtolower($tag)] = $class;
@@ -213,8 +218,7 @@ class Html
 
     public static function tag(string $tag, array $args): HtmlElement
     {
-        $parent = HtmlContext::current();
-        $element = HtmlContext::isolated(static function () use ($tag, $args): HtmlElement {
+        return HtmlContext::mount(static function () use ($tag, $args): HtmlElement {
             $class = self::$tagClasses[strtolower($tag)] ?? Tags\Tag::class;
             $element = new $class($tag);
             if (isset($args[0]) && is_array($args[0]) && !is_callable($args[0])) {
@@ -226,8 +230,5 @@ class Html
 
             return $element;
         });
-        $parent?->append($element);
-
-        return $element;
     }
 }

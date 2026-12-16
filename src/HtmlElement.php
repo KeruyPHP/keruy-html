@@ -288,7 +288,7 @@ class HtmlElement implements HtmlNode
                 return;
             }
 
-            if ($value instanceof self && $value->containsElement($this)) {
+            if (($value instanceof self || $value instanceof HtmlFragment) && $value->containsElement($this)) {
                 throw new LogicException('Adding this element would create a cycle.');
             }
 
@@ -300,10 +300,12 @@ class HtmlElement implements HtmlNode
         $this->children[] = HtmlUtil::text((string)$value);
     }
 
-    private function containsElement(self $element): bool
+    /** @internal */
+    public function containsElement(self $element): bool
     {
         foreach ($this->children as $child) {
-            if ($child instanceof self && ($child === $element || $child->containsElement($element))) {
+            if ($child === $element || (($child instanceof self || $child instanceof HtmlFragment)
+                && $child->containsElement($element))) {
                 return true;
             }
         }
