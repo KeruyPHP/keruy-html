@@ -5,6 +5,7 @@ declare(strict_types=1);
 use KeruyPHP\KeruyHtml\Html;
 use KeruyPHP\KeruyHtml\HtmlContext;
 use KeruyPHP\KeruyHtml\HtmlFragment;
+use KeruyPHP\KeruyHtml\TextValue;
 use KeruyPHP\KeruyHtml\HtmlUtil;
 use KeruyPHP\KeruyHtml\Tags\Tag;
 
@@ -175,5 +176,42 @@ $fragment = Html::fragment(new HtmlFragment($leaf));
 expectSame(true, $fragment instanceof HtmlFragment, 'Standalone factory returns a fragment');
 expectException(LogicException::class, static fn() => $leaf->append($fragment));
 expectSame(null, HtmlContext::current(), 'Fragment leaves no active parent');
+
+enum ExampleText
+{
+    case SAVE;
+}
+
+$custom = new class implements Stringable {
+    public function __toString(): string
+    {
+        return 'original';
+    }
+};
+
+TextValue::setConverter(static fn(object $value): ?string => match ($value) {
+    ExampleText::SAVE => '<Save>',
+    $custom => 'override',
+    default => null,
+});
+try {
+    $tree = Html::div(ExampleText::SAVE)->text(' ', ExampleText::SAVE)->append($custom);
+    expectSame('<div>&lt;Save&gt; &lt;Save&gt;override</div>', (string)$tree, 'Text and children convert once');
+    expectSame('original', (string)$custom, 'PHP string conversion stays independent');
+    expectSame('<div><b>OK</b></div>', (string)Html::div(Html::b('OK')), 'Nodes retain markup');
+    expectSame('<div>&lt;b&gt;OK&lt;/b&gt;</div>', (string)Html::div()->text(Html::b('OK')), 'Explicit text escapes nodes');
+    expectSame('42', TextValue::resolve(new class implements Stringable {
+        public function __toString(): string
+        {
+            return '42';
+        }
+    }), 'Null delegates to Stringable');
+    TextValue::setConverter(static fn(object $value): string => '');
+    expectSame('', TextValue::resolve($custom), 'Empty text overrides Stringable');
+} finally {
+    TextValue::setConverter(null);
+}
+expectSame('original', TextValue::resolve($custom), 'Reset restores Stringable');
+expectException(TypeError::class, static fn() => Html::div(ExampleText::SAVE));
 
 echo 'Core regressions passed.', PHP_EOL;

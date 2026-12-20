@@ -58,6 +58,26 @@ echo Html::ul(
 );
 ```
 
+## Object text
+
+Register one converter for object children and explicit `text()` arguments. A string result takes precedence over `__toString()`, including an empty string. Return `null` to use the object's normal string conversion. Unsupported objects raise `TypeError`.
+
+```php
+use KeruyPHP\KeruyHtml\Html;
+use KeruyPHP\KeruyHtml\TextValue;
+
+TextValue::setConverter(static fn(object $value): ?string =>
+    $value instanceof DateTimeInterface ? $value->format('Y-m-d') : null
+);
+try {
+    echo Html::span(new DateTimeImmutable('2026-01-01'));
+} finally {
+    TextValue::setConverter(null);
+}
+```
+
+The converter is shared until replaced or reset. Return plain text. KeruyHtml escapes it once. Child nodes, callbacks and generators keep their normal handling in `append()`.
+
 ## Nesting and fragments
 
 Tag factories and `Html::fragment()` return a node. Inside a content callback they also attach it to the active parent after the build succeeds. If the callback throws, the unfinished node is discarded and the previous context is restored.

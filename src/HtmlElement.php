@@ -138,6 +138,19 @@ class HtmlElement implements HtmlNode
         return (self::$extensions['bulma'])($this);
     }
 
+    /** @internal */
+    public function containsElement(self $element): bool
+    {
+        foreach ($this->children as $child) {
+            if ($child === $element || (($child instanceof self || $child instanceof HtmlFragment)
+                    && $child->containsElement($element))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function data(string $key, mixed $value): static
     {
         /** @noinspection PhpUnnecessaryCurlyVarSyntaxInspection */
@@ -187,8 +200,14 @@ class HtmlElement implements HtmlNode
         return $this->append(...array_map(static fn(string $part): HtmlRaw => HtmlUtil::raw($part), $parts));
     }
 
-    public function text(string ...$parts): static
+    public function text(string|object ...$parts): static
     {
+        foreach ($parts as $key => $part) {
+            if (is_object($part)) {
+                $parts[$key] = HtmlUtil::text(TextValue::resolve($part));
+            }
+        }
+
         return $this->append(...$parts);
     }
 
@@ -297,20 +316,7 @@ class HtmlElement implements HtmlNode
             return;
         }
 
-        $this->children[] = HtmlUtil::text((string)$value);
-    }
-
-    /** @internal */
-    public function containsElement(self $element): bool
-    {
-        foreach ($this->children as $child) {
-            if ($child === $element || (($child instanceof self || $child instanceof HtmlFragment)
-                && $child->containsElement($element))) {
-                return true;
-            }
-        }
-
-        return false;
+        $this->children[] = HtmlUtil::text(TextValue::resolve($value));
     }
 
     /**
